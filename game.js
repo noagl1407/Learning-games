@@ -6,12 +6,13 @@ var today=function(){return new Date().toLocaleDateString('en-CA')};
 
 /* ---------- speech ---------- */
 var ctts=null,ss=window.speechSynthesis||null;
-function voiceFor(lang){if(!ss)return null;var vs=ss.getVoices();return vs.filter(function(v){return(v.lang||'').toLowerCase().indexOf(lang==='en'?'en':'he')===0})[0]||(lang==='he'?vs.filter(function(v){return(v.lang||'').toLowerCase().indexOf('iw')===0})[0]:null)||null}
+function bestEn(vs){var en=vs.filter(function(v){return/^en/i.test(v.lang||'')});if(!en.length)return null;function sc(v){var k=0;if(/en[-_]US/i.test(v.lang))k+=4;else if(/en[-_]GB/i.test(v.lang))k+=3;if(/google|natural|enhanced|premium|neural|samantha/i.test(v.name))k+=3;if(v.localService===false)k+=1;if(/compact|robot|novelty/i.test(v.name))k-=3;return k}return en.slice().sort(function(a,b){return sc(b)-sc(a)})[0]}
+function voiceFor(lang){if(!ss)return null;var vs=ss.getVoices();if(lang==='en'){var pref=S&&S.voiceEn?vs.filter(function(v){return v.name===S.voiceEn})[0]:null;return pref||bestEn(vs)}return vs.filter(function(v){return(v.lang||'').toLowerCase().indexOf(lang==='en'?'en':'he')===0})[0]||(lang==='he'?vs.filter(function(v){return(v.lang||'').toLowerCase().indexOf('iw')===0})[0]:null)||null}
 function canHear(lang){return!!ctts||(!!ss&&(ss.getVoices().length===0?lang==='en':!!voiceFor(lang)))}
-function bspeak(text,lang){if(!ss)return;try{ss.cancel();var u=new SpeechSynthesisUtterance(text);u.lang=lang==='en'?'en-US':'he-IL';var v=voiceFor(lang);if(v)u.voice=v;u.rate=lang==='en'?.8:.95;ss.speak(u)}catch(e){}}
-function speak(text,lang){if(ctts){ctts.speak(text,{language:lang,rate:lang==='en'?.85:1}).catch(function(){bspeak(text,lang)})}else bspeak(text,lang)}
+function bspeak(text,lang,slow){if(!ss)return;try{ss.cancel();var u=new SpeechSynthesisUtterance(text);var v=voiceFor(lang);u.lang=v?v.lang:(lang==='en'?'en-US':'he-IL');if(v)u.voice=v;u.rate=slow?.55:(lang==='en'?.75:.95);ss.speak(u)}catch(e){}}
+function speak(text,lang,slow){if(ctts){ctts.speak(text,{language:lang,rate:slow?.7:(lang==='en'?.85:1)}).catch(function(){bspeak(text,lang,slow)})}else bspeak(text,lang,slow)}
 function hush(){try{if(ss)ss.cancel()}catch(e){}try{if(ctts)ctts.stop()}catch(e){}}
-if(ss){try{ss.getVoices();ss.onvoiceschanged=function(){}}catch(e){}}
+if(ss){try{ss.getVoices();ss.onvoiceschanged=function(){if(typeof view!=='undefined'&&view==='parent')parent()}}catch(e){}}
 
 /* ---------- sounds ---------- */
 var ac=null;
@@ -47,7 +48,7 @@ var MAXL=10;
 
 /* ---------- state ---------- */
 var KEY='kidgames.v1';
-function fresh(){return{name:'אלופה',points:0,coins:0,levels:{},hist:[],mission:{d:'',w:[],r:false,spun:false},days:[],u:0,gn:[],gg:[],hats:[],hat:'',deco:[],chest:'',gate:{},gp:{},crowns:{},seen:[],daily:{d:'',cnt:{},worlds:[]},quest:{d:'',games:[],done:[],spun:false},cap:3}}
+function fresh(){return{name:'אלופה',points:0,coins:0,levels:{},hist:[],mission:{d:'',w:[],r:false,spun:false},days:[],u:0,gn:[],gg:[],hats:[],hat:'',deco:[],chest:'',gate:{},gp:{},crowns:{},seen:[],voiceEn:'',daily:{d:'',cnt:{},worlds:[]},quest:{d:'',games:[],done:[],spun:false},cap:3}}
 var S=fresh();
 try{var raw=localStorage.getItem(KEY);if(raw){var old=JSON.parse(raw);S=Object.assign(fresh(),old);if(old.coins===undefined)S.coins=Math.floor((old.points||0)/10)+20;if(S.mission&&S.mission.spun===undefined)S.mission.spun=false}}catch(e){}
 var lvl=function(g){return S.levels[g]||1};
@@ -103,7 +104,7 @@ function ladderSVG(n){var step=(LAD.bot-LAD.top)/n,r='';for(var k=0;k<=n;k++){va
  return'<svg viewBox="0 -14 64 340" class="ladder" aria-hidden="true"><path d="M4 44 L32 14 L60 44Z" fill="#e63946"/><rect x="12" y="42" width="40" height="16" fill="#fff3c4"/><rect x="27" y="47" width="10" height="11" fill="#8b5a2b"/><path d="M32 -12 l3.5 7 7.5 1 -5.5 5 1.4 7.5 -6.9-3.6 -6.9 3.6 1.4-7.5 -5.5-5 7.5-1z" fill="#ffd60a" id="star"/><line x1="12" y1="'+LAD.top+'" x2="12" y2="'+(LAD.bot+18)+'" stroke="#a0522d" stroke-width="6" stroke-linecap="round"/><line x1="52" y1="'+LAD.top+'" x2="52" y2="'+(LAD.bot+18)+'" stroke="#a0522d" stroke-width="6" stroke-linecap="round"/>'+r
  +'<g id="catg" style="transform:translate(2px,'+(LAD.bot-58)+'px)"><g transform="scale(1)">'+catInner(S.hat)+'</g><path id="fire" d="M30 66 q-8 10 0 20 q8 -10 0 -20z" fill="#ff8c1a" style="opacity:0"/></g></svg>'}
 function setCat(k){var n=R.qs.length,step=(LAD.bot-LAD.top)/n,y=LAD.bot-k*step-58;var g=$('#catg');if(g)g.style.transform='translate(2px,'+y+'px)';var p=$('#peek');if(p)p.style.transform='translateY('+(16-18*Math.min(1,R.c/R.need))+'px)';var on=R.streak>=3;var f=$('#fire');if(f)f.style.opacity=on?1:0;var tb=$('#turbo');if(tb)tb.classList.toggle('on',on)}
-function sayBtn(text,lang,small){return'<button class="say '+(lang==='he'?'he':'')+' '+(small?'small':'')+'" data-say="'+esc(text)+'" data-lang="'+lang+'" aria-label="השמעה">'+SPK+'</button>'}
+function sayBtn(text,lang,small){return'<button class="say '+(lang==='he'?'he':'')+' '+(small?'small':'')+'" data-say="'+esc(text)+'" data-lang="'+lang+'" aria-label="השמעה">'+SPK+'</button>'+(lang==='en'?'<button class="say slow '+(small?'small':'')+'" data-say="'+esc(text)+'" data-lang="en" data-slow="1" aria-label="השמעה לאט"><span>🐢</span></button>':'')}
 function showQ(){view='play';var q=R.qs[R.i];R.qt=Date.now();
  $('#qa').innerHTML='<div class="q">'+'<p class="qn">שאלה '+(R.i+1)+' מתוך '+R.qs.length+'</p>'
  +(q.passage?'<div class="passage"><div class="ptitle">'+sayBtn(q.passage,'he',true)+'<b>'+esc(q.title)+'</b></div>'+esc(q.passage)+'</div>':'')
@@ -176,6 +177,7 @@ function reportText(){var P=parentData(),L=['דוח למידה – '+S.name,'ה�
  L.push('','שלבים והצלחה (10 סבבים אחרונים):');P.games.forEach(function(g){L.push('• '+g.name+': שלב '+g.l+'/10'+(g.crown?' + כתר':'')+(g.gate?' (ממתין לאתגר שער)':'')+(g.acc!==null?', '+g.acc+'% הצלחה':', עוד לא שיחקה'))});
  if(P.weak.length){L.push('','כדאי לחזק:');P.weak.forEach(function(w){L.push('• '+w)})}
  L.push('','סבבים אחרונים:');S.hist.slice(-10).reverse().forEach(function(r){L.push('• '+dLabel(r.ts)+' '+new Date(r.ts).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+' – '+(GAMES[r.g]?GAMES[r.g].n:r.g)+', '+(r.gate?'אתגר שער':'שלב '+r.l)+': '+r.c+'/'+r.n+' ('+fmtMin(r.d)+')')});return L.join('\n')}
+function voicePicker(){if(!ss)return'<p class="note">בטלפון הזה אין קריין מובנה.</p>';var en=ss.getVoices().filter(function(v){return/^en/i.test(v.lang||'')});if(!en.length)return'<p class="note">לא נמצא קול באנגלית. אפשר להוריד קול בהגדרות הטלפון, תחת "המרת טקסט לדיבור".</p>';var cur=(voiceFor('en')||{}).name;return'<div class="vlist">'+en.map(function(v){return'<button class="vbtn '+(v.name===cur?'on':'')+'" data-voice="'+esc(v.name)+'"><span dir="ltr">'+esc(v.name)+'</span> <small dir="ltr">'+esc(v.lang)+'</small></button>'}).join('')+'</div><p class="note">לחיצה על קול בוחרת אותו ומשמיעה דוגמה. אם כל הקולות לא ברורים, אפשר להוריד קול איכותי יותר בהגדרות הטלפון, תחת "המרת טקסט לדיבור".</p>'}
 function parent(){view='parent';hush();var P=parentData();
  app.innerHTML='<div class="bar"><button class="back" id="back" aria-label="חזרה">→</button><h2>אזור הורים</h2></div><div class="card parent"><h2>הדוח של '+esc(S.name)+'</h2><p class="note">'+(db?'הדוחות נשמרים גם אצל Claude, ואפשר לבקש ממנו סיכום בצ׳אט.':'הדוחות נשמרים במכשיר הזה. כדי לקבל אותם, העתיקי את הדוח ושלחי לעצמך או הדביקי בצ׳אט עם Claude.')+'</p>'
  +'<div class="prow"><button class="pbtn" id="copy">העתקת הדוח</button><span class="note" id="copied"></span></div>'
@@ -183,7 +185,7 @@ function parent(){view='parent';hush();var P=parentData();
  +'<h3>7 הימים האחרונים</h3>'+(P.days.length?'<table class="stack"><thead><tr><th>יום</th><th>זמן</th><th>סבבים</th><th>הצלחה</th><th>עולמות</th></tr></thead><tbody>'+P.days.map(function(d){return'<tr><td>'+dLabel(d.ts)+'</td><td class="n">'+fmtMin(d.t)+'</td><td class="n">'+d.r+'</td><td class="n">'+d.acc+'%</td><td>'+esc(d.wn)+'</td></tr>'}).join('')+'</tbody></table>':'<p class="note">עוד לא שיחקה השבוע.</p>')
  +'<h3>לפי משחק</h3><table class="stack"><thead><tr><th>משחק</th><th>שלב</th><th>סבבים</th><th>הצלחה</th></tr></thead><tbody>'+P.games.map(function(g){return'<tr><td>'+esc(g.name)+(g.crown?' (כתר)':'')+'</td><td class="n">'+g.l+'/10</td><td class="n">'+g.r+'</td><td class="n">'+(g.acc===null?'–':g.acc+'%')+'</td></tr>'}).join('')+'</tbody></table>'
  +'<h3>כדאי לחזק</h3>'+(P.weak.length?P.weak.map(function(w){return'<span class="tag">'+esc(w)+'</span>'}).join(''):'<p class="note">עוד אין מספיק נתונים.</p>')
- +'<h3>כמה סבבים ביום לכל משחק</h3><div class="prow">'+[2,3,4,0].map(function(v){return'<button class="pbtn '+(S.cap===v?'':'off')+'" data-cap="'+v+'">'+(v||'ללא הגבלה')+'</button>'}).join('')+'</div><p class="note">אחרי המספר הזה המשחק נח עד מחר. מהסבב השלישי באותו משחק אין גמדים, והמטבעות יורדים לחצי.</p>'+'<h3>הגדרות</h3><label class="note" for="nm">איך לקרוא לה במשחק</label><div class="prow"><input id="nm" value="'+esc(S.name)+'" maxlength="20"><button class="pbtn" id="savenm">שמירה</button></div>'
+ +'<h3>כמה סבבים ביום לכל משחק</h3><div class="prow">'+[2,3,4,0].map(function(v){return'<button class="pbtn '+(S.cap===v?'':'off')+'" data-cap="'+v+'">'+(v||'ללא הגבלה')+'</button>'}).join('')+'</div><p class="note">אחרי המספר הזה המשחק נח עד מחר. מהסבב השלישי באותו משחק אין גמדים, והמטבעות יורדים לחצי.</p>'+'<h3>הקול באנגלית</h3>'+voicePicker()+'<h3>הגדרות</h3><label class="note" for="nm">איך לקרוא לה במשחק</label><div class="prow"><input id="nm" value="'+esc(S.name)+'" maxlength="20"><button class="pbtn" id="savenm">שמירה</button></div>'
  +'<h3>התחלה מחדש</h3><div class="prow" id="rz"><button class="pbtn warn" id="reset">איפוס כל ההתקדמות</button></div></div>';window.scrollTo(0,0)}
 
 /* ---------- events ---------- */
@@ -192,7 +194,8 @@ app.addEventListener('pointerdown',function(e){var b=e.target.closest('#pbtn');i
 ['pointerup','pointerleave','pointercancel'].forEach(function(ev){app.addEventListener(ev,function(){clearTimeout(holdT);var b=$('#pbtn');if(b)b.classList.remove('hold')})});
 app.addEventListener('contextmenu',function(e){if(e.target.closest('#pbtn'))e.preventDefault()});
 function onClick(e){var t=e.target,x;
- if((x=t.closest('[data-say]'))){speak(x.dataset.say,x.dataset.lang);return}
+ if((x=t.closest('[data-say]'))){speak(x.dataset.say,x.dataset.lang,!!x.dataset.slow);return}
+ if((x=t.closest('[data-voice]'))){S.voiceEn=x.dataset.voice;save();speak('T, for tree. C, for cat. I see a dog.','en');parent();return}
  if((x=t.closest('[data-g]'))){closeModal();startRound(x.dataset.g);return}
  if((x=t.closest('.opt'))){answer(+x.dataset.i);return}
  if(t.closest('#next')){next();return}
