@@ -186,6 +186,7 @@ label.f{display:block;font-weight:500;margin:10px 0 4px;font-size:15px}
 .empty{text-align:center;color:var(--mut);padding:24px 8px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .ltop{--wc:#10b981}
+.lcoin{background:var(--orS)!important;color:var(--orT)!important}.lcoin svg{width:20px;height:20px}
 .lmeta{flex:1;display:flex;flex-direction:column;line-height:1.2}
 .lmeta span{font-size:13px;color:var(--mut)}
 .lmeta b{font-size:16px;color:var(--wc)}
@@ -296,17 +297,40 @@ const CHECK='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke=
 const parse=(str,src,p,u)=>String(str).split(';').filter(x=>x.trim()).map(s=>{const [en,he,ex]=s.split('=');return{en:(en||'').trim(),he:(he||'').trim(),ex:(ex||'').trim(),src,p,u}});
 const CORE=parse(C.core,'core','');
 const SCHOOL=[];for(const u in C.school)for(const p in C.school[u])SCHOOL.push(...parse(C.school[u][p],'school',p,+u));
-const QUEUE=[];{let a=0,b=0;while(a<CORE.length||b<SCHOOL.length){for(let i=0;i<4&&a<CORE.length;i++)QUEUE.push(CORE[a++]);for(let i=0;i<4&&b<SCHOOL.length;i++)QUEUE.push(SCHOOL[b++])}}
+const GRADE7=[];for(const p in C.grade7)GRADE7.push(...parse(C.grade7[p],'grade7',p));
+/* fixed mix, so the order is the same on every load but not alphabetical */
+const mixed=(a,sd)=>{a=a.slice();let x=sd;for(let i=a.length-1;i>0;i--){x=(x*1103515245+12345)%2147483648;const j=Math.floor(x/2147483648*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const QUEUE=[];{const s=mixed(SCHOOL,7),g=mixed(GRADE7,11),c=mixed(CORE.slice(60),5).concat(CORE.slice(0,60));while(s.length||g.length||c.length)QUEUE.push(...s.splice(0,3),...g.splice(0,2),...c.splice(0,1))}
 const POSN={n:'שם עצם',v:'פועל',a:'שם תואר',nv:'שם עצם + פועל',o:'ביטוי'};
 const norm=w=>String(w).toLowerCase().replace(/[’']/g,'').replace(/[^a-z]/g,'');
 let BY={},DICT={};
 
 /* ---------- state ---------- */
 const KEY='romi_dragon_en_v1';
-const DEF=()=>({v:2,name:'פיקו',xp:0,coins:0,streak:0,best:0,lastDay:null,freezeWeek:null,days:{},words:{},pw:[],owned:[],wear:[],deco:[],badges:[],stories:[],gram:{},settings:{goal:15,rate:0.85,voice:'',pin:'',sound:true},stats:{ans:0,ok:0,perfect:0,rounds:0,missions:0},lv:{},gs:{},gems:[],eggs:[],mission:null,chest:null,lastGame:null,same:0,seenRule:{}});
-function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);const d=DEF();const s=Object.assign(d,o,{settings:Object.assign(d.settings,o.settings||{}),stats:Object.assign(d.stats,o.stats||{})});delete s.cur;return s}}catch(e){}return DEF()}
-let S=load();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const DEF=()=>({v:2,name:'פיקו',xp:0,coins:0,streak:0,best:0,lastDay:null,freezeWeek:null,days:{},words:{},pw:[],owned:[],wear:[],deco:[],badges:[],stories:[],gram:{},settings:{goal:15,rate:0.85,voice:'',pin:'',sound:true},stats:{ans:0,ok:0,perfect:0,rounds:0,missions:0},lv:{},gs:{},gems:[],eggs:[],mission:null,chest:null,lastGame:null,same:0,seenRule:{},seen:{},seenN:0,rev:0});
+const hydrate=o=>{const d=DEF();const s=Object.assign(d,o,{settings:Object.assign(d.settings,o.settings||{}),stats:Object.assign(d.stats,o.stats||{})});delete s.cur;return s};
+const readLS=()=>{try{const r=localStorage.getItem(KEY);return r?JSON.parse(r):null}catch(e){return null}};
+let S=hydrate(readLS()||{}),BASE={coins:S.coins,xp:S.xp,rev:S.rev||0};
+/* a second, sturdier copy: phones may drop the last localStorage writes when the app is swiped away */
+let idb=null;const idbOpen=()=>idb||(idb=new Promise((ok,no)=>{const q=indexedDB.open('romi_dragon',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
+const idbPut=t=>{try{idbOpen().then(d=>d.transaction('s','readwrite').objectStore('s').put(t,KEY)).catch(()=>{})}catch(e){}};
+const idbGet=()=>new Promise(ok=>{try{idbOpen().then(d=>{const q=d.transaction('s').objectStore('s').get(KEY);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)}).catch(()=>ok(null))}catch(e){ok(null)}});
+/* the game was open twice (browser and installed app): keep what was earned in both */
+function mergeFrom(o){const a=hydrate(o),uni=k=>{S[k]=[...new Set([...(a[k]||[]),...(S[k]||[])])]};
+  S.coins=Math.max(0,a.coins+S.coins-BASE.coins);S.xp=Math.max(0,a.xp+S.xp-BASE.xp);
+  ['owned','deco','badges','stories','gems','eggs'].forEach(uni);
+  for(const k in a.words){const x=a.words[k],y=S.words[k];if(!y||x.r+x.w>y.r+y.w)S.words[k]=x}
+  for(const w of a.pw)if(!S.pw.some(p=>p.en===w.en))S.pw.push(w);
+  for(const k in a.lv)S.lv[k]=Math.max(S.lv[k]||1,a.lv[k]);
+  for(const k in a.gs)if(!S.gs[k]||a.gs[k].n>S.gs[k].n)S.gs[k]=a.gs[k];
+  for(const k in a.days){const x=a.days[k],y=S.days[k]||(S.days[k]={s:0,c:0,x:0});['s','c','x'].forEach(f=>y[f]=Math.max(y[f]||0,x[f]||0))}
+  for(const k in a.stats)S.stats[k]=Math.max(S.stats[k]||0,a.stats[k]);
+  if(a.mission&&(!S.mission||a.mission.d>S.mission.d))S.mission=a.mission;else if(a.mission&&a.mission.d===S.mission.d){Object.assign(S.mission.done,a.mission.done);S.mission.spun=S.mission.spun||a.mission.spun;S.mission.counted=S.mission.counted||a.mission.counted}
+  if(a.chest&&(!S.chest||a.chest>S.chest))S.chest=a.chest;S.streak=Math.max(S.streak,a.streak);S.best=Math.max(S.best,a.best);if(a.lastDay&&(!S.lastDay||a.lastDay>S.lastDay))S.lastDay=a.lastDay;S.rev=a.rev||0}
+let saveWarn=false;
+function save(force){const o=readLS();if(!force&&o&&(o.rev||0)>BASE.rev)mergeFrom(o);S.rev=Math.max(S.rev||0,BASE.rev,(o&&o.rev)||0)+1;BASE={coins:S.coins,xp:S.xp,rev:S.rev};const t=JSON.stringify(S);
+  try{localStorage.setItem(KEY,t)}catch(e){if(!saveWarn){saveWarn=true;toast('הטלפון חוסם שמירה. אולי הדפדפן במצב גלישה פרטית?')}}idbPut(t)}
+function adopt(o){S=hydrate(o);BASE={coins:S.coins,xp:S.xp,rev:S.rev||0};rebuild()}
 function rebuild(){
   BY={};for(const w of QUEUE)BY[w.en]=w;for(const w of S.pw)BY[w.en]=Object.assign({src:'parent',p:''},w);
   DICT={};for(const k in C.extra)DICT[norm(k)]=C.extra[k];
@@ -434,35 +458,51 @@ const isGate=L=>L===5||L===10;
 const nOptsL=L=>L<=3?3:4;
 
 /* ---------- SRS ---------- */
-const IV=[0,1,2,4,7,15,30];
-function srs(k,ok){const r=S.words[k]||{b:0,d:today(),r:0,w:0,t:today()};if(ok){r.b=Math.min(6,r.b+1);r.r++}else{r.b=r.b>2?1:0;r.w++}r.d=addDays(today(),IV[r.b]);S.words[k]=r}
+const IV=[0,2,4,7,14,30,60];
+const EASY=k=>BY[k]&&BY[k].src==='core';
+function srs(k,ok){const first=!S.words[k]||!(S.words[k].r+S.words[k].w);const r=S.words[k]||{b:0,d:today(),r:0,w:0,t:today()};
+  if(ok){r.b=first&&EASY(k)?5:Math.min(6,r.b+1);r.r++}else{r.b=r.b>2?1:0;r.w++;r.wd=today()}
+  r.ld=today();r.d=addDays(today(),IV[r.b]);S.words[k]=r}
 function introduce(k){if(!S.words[k])S.words[k]={b:0,d:today(),r:0,w:0,t:today()}}
+/* asked today already and no mistake in it: not again today, in any game */
+const restToday=k=>{const r=S.words[k];return r.ld===today()&&r.wd!==today()};
+/* items not shown yet come first, then those shown longest ago */
+function lru(g,ids,n){const m=S.seen[g]=S.seen[g]||{};const out=shuffle(ids).sort((a,b)=>(m[a]||0)-(m[b]||0)).slice(0,n);out.forEach(i=>m[i]=++S.seenN);return out}
 function distract(w,key,n){const seen=new Set([w[key]]);const out=[];const pool=shuffle(Object.values(BY).filter(x=>x.p===w.p&&x.src===w.src)).concat(shuffle(Object.values(BY)));for(const x of pool){if(out.length>=n)break;if(x[key]&&!seen.has(x[key])){seen.add(x[key]);out.push(x)}}return out}
 function mc(w,key,n){const o=shuffle([w,...distract(w,key,n-1)]);return{o:o.map(x=>x[key]),a:o.indexOf(w)}}
-function nextNew(n,coreOnly,needStar){const out=[];for(const w of S.pw)if(!S.words[w.en]&&out.length<n&&(!needStar||hasStar(w)))out.push(w.en);for(const w of QUEUE){if(out.length>=n)break;if(coreOnly&&w.src!=='core')continue;if(!S.words[w.en]&&!out.includes(w.en))out.push(w.en)}return out}
-function dueKeys(n,filter){const L=learnedKeys().filter(k=>!filter||filter(BY[k]));const due=shuffle(L.filter(k=>S.words[k].d<=today())).sort((a,b)=>S.words[a].b-S.words[b].b);let r=due.slice(0,n);if(r.length<n)r=r.concat(shuffle(L.filter(k=>!r.includes(k))).slice(0,n-r.length));return r}
+function nextNew(n,skip){const out=[];const ok=k=>!out.includes(k)&&!(skip&&skip.includes(k))&&(!S.words[k]||(!(S.words[k].r+S.words[k].w)&&S.words[k].t!==today()));for(const w of S.pw)if(out.length<n&&ok(w.en))out.push(w.en);for(const w of QUEUE){if(out.length>=n)break;if(ok(w.en))out.push(w.en)}return out}
+const hardness=k=>{const r=S.words[k];return r.w*2-r.b};
+const reviewable=f=>learnedKeys().filter(k=>(S.words[k].r+S.words[k].w)&&!restToday(k)&&(!f||f(BY[k])));
+function dueKeys(n,f){return shuffle(reviewable(f).filter(k=>S.words[k].d<=today())).sort((a,b)=>hardness(b)-hardness(a)).slice(0,n)}
 const weakKeys=()=>learnedKeys().filter(k=>{const r=S.words[k];return r.w>0&&(r.b<=1||r.w>=r.r)}).sort((a,b)=>S.words[b].w-S.words[a].w);
 
 /* ---------- round builders ---------- */
-function wordSet(g,L,N){const need=g==='gap'||g==='ctx';const nNew=Math.min(3,N);const nw=nextNew(learnedKeys().length<8?Math.min(5,N):nNew,L<=2,need);const rev=dueKeys(N-nw.length,need?w=>hasStar(w):null);let ks=nw.concat(rev);if(ks.length<N)ks=ks.concat(nextNew(N-ks.length,false,need).filter(k=>!ks.includes(k)));return{nw,ks:ks.slice(0,N)}}
+function wordSet(g,N){const f=g==='gap'||g==='ctx'?hasStar:null;const waiting=reviewable(f).filter(k=>S.words[k].d<=today()).length;
+  const rev=dueKeys(N-(waiting>30?4:5),f);let ks=nextNew(N-rev.length).concat(rev);
+  if(ks.length<N)ks=ks.concat(shuffle(reviewable(f).filter(k=>!ks.includes(k))).sort((a,b)=>S.words[a].ld<S.words[b].ld?-1:1).slice(0,N-ks.length));
+  if(ks.length<N)ks=ks.concat(shuffle(learnedKeys().filter(k=>!ks.includes(k))).slice(0,N-ks.length));
+  return{nw:ks.filter(k=>!rev.includes(k)&&!(S.words[k]&&S.words[k].r+S.words[k].w)),ks}}
 function wq(k,q,n){const w=BY[k];if(!w)return null;if((q==='gap'||q==='ctx')&&!hasStar(w))q='listen';
   if(q==='gap')return Object.assign({t:'wq',k,q,c:1},mc(w,'en',n));
   return Object.assign({t:'wq',k,q,c:1},mc(w,'he',n))}
-function gramPool(g,L){const m={bhc:L<=3?['be']:L<=6?['have']:L<=8?['can']:['be','have','can'],now:L<=3?['ps']:L<=6?['pp']:['mix','ps','pp'],past:L<=4?['was']:L<=8?['pastp']:['was','pastp'],which:L<=2?['be','have']:L<=4?['be','have','can']:L<=6?['have','can','ps','pp']:L<=8?['ps','pp','mix','was']:['mix','was','pastp','can']}[g];return m.map(UID)}
+function gramPool(g,L){const m={bhc:L<=2?['be','have']:['be','have','can'],now:L<=2?['ps','pp']:['mix','ps','pp'],past:L<=2?['was']:L<=4?['was','pastp']:L<=8?['pastp']:['was','pastp'],which:L<=2?['be','have']:L<=4?['be','have','can']:L<=6?['have','can','ps','pp']:L<=8?['ps','pp','mix','was']:['mix','was','pastp','can']}[g];return m.map(UID)}
 function gramStep(u,i,kind){const it=C.units[u].items[i];if(kind==='which'){const sents=it[1].map(o=>it[0].replace('___',o));const o=shuffle(sents.map((t,j)=>({t,j})));return{t:'gq',u,i,which:1,o:o.map(x=>x.t),a:o.findIndex(x=>x.j===it[2]),c:1}}const o=shuffle(it[1].map((t,j)=>({t,j})));return{t:'gq',u,i,o:o.map(x=>x.t),a:o.findIndex(x=>x.j===it[2]),c:1}}
 function buildRound(g,L){const N=isGate(L)?10:8,n=nOptsL(L),st=[];
   if(GAMES[g].w==='words'){
-    if(g==='pairs'){const per=L>=6?5:4;const boards=isGate(L)?3:2;const {nw,ks}=wordSet(g,L,per*boards);nw.forEach(k=>st.push({t:'intro',k}));for(let b=0;b<boards;b++){const part=ks.slice(b*per,b*per+per);if(part.length>=3)st.push({t:'match',ks:part})}return st}
-    const {nw,ks}=wordSet(g,L,N);const q={listen:'listen',gap:'gap',ctx:'ctx'}[g];
-    shuffle(ks).forEach(k=>{if(nw.includes(k))st.push({t:'intro',k});const x=wq(k,q,n);x&&st.push(x)});return st}
-  if(GAMES[g].w==='gram'){const units=gramPool(g,L);units.forEach(u=>{if(!S.seenRule[C.units[u].id])st.push({t:'rule',u})});const all=[];units.forEach(u=>C.units[u].items.forEach((_,i)=>all.push([u,i])));shuffle(all).slice(0,N).forEach(([u,i])=>st.push(gramStep(u,i,g)));return st}
-  if(g==='story'){const max=Math.min(24,3+L*3);const cand=[...Array(max).keys()];const unread=cand.filter(i=>!S.stories.includes(i));const si=unread.length?unread[0]:pick(cand);const s=C.stories[si];st.push({t:'story',s:si});s.q.forEach((_,i)=>st.push({t:'sq',s:si,i,c:1}));const nm=(isGate(L)?7:5);shuffle(s.s.map((_,i)=>i)).slice(0,nm).forEach(i=>{const o=shuffle([i,...shuffle(s.s.map((_,j)=>j).filter(j=>j!==i)).slice(0,n-1)]);st.push({t:'sm',s:si,i,o,a:o.indexOf(i),c:1})});return st}
+    if(g==='pairs'){const per=L>=6?5:4;const boards=isGate(L)?3:2;const {nw,ks:k0}=wordSet(g,per*boards);const ks=shuffle(k0);nw.filter(k=>!EASY(k)).forEach(k=>st.push({t:'intro',k}));for(let b=0;b<boards;b++){const part=ks.slice(b*per,b*per+per);if(part.length>=3)st.push({t:'match',ks:part})}return st}
+    const {nw,ks}=wordSet(g,N);const q={listen:'listen',gap:'gap',ctx:'ctx'}[g];
+    /* harder new words are shown a few at a time and asked later, not right after they were shown; easy ones are asked straight away */
+    const hard=shuffle(nw.filter(k=>!EASY(k))),rest=shuffle(ks.filter(k=>!hard.includes(k))),ask=k=>{const x=wq(k,q,n);x&&st.push(x)};
+    while(hard.length){const grp=hard.splice(0,hard.length===4?2:3);grp.forEach(k=>st.push({t:'intro',k}));if(rest.length)ask(rest.shift());(grp.length>1?[...grp.slice(0,-1).sort(()=>Math.random()-.5),grp[grp.length-1]]:grp).forEach(ask)}
+    rest.forEach(ask);return st}
+  if(GAMES[g].w==='gram'){const units=gramPool(g,L);units.forEach(u=>{if(!S.seenRule[C.units[u].id])st.push({t:'rule',u})});const all=[];units.forEach(u=>C.units[u].items.forEach((_,i)=>all.push(u+'_'+i)));lru('gram',all,N).map(x=>x.split('_').map(Number)).forEach(([u,i])=>st.push(gramStep(u,i,g)));return st}
+  if(g==='story'){const max=Math.min(24,3+L*3);const cand=[...Array(max).keys()];const unread=cand.filter(i=>!S.stories.includes(i));const si=unread.length?unread[0]:lru('story',cand,1)[0];const s=C.stories[si];st.push({t:'story',s:si});s.q.forEach((_,i)=>st.push({t:'sq',s:si,i,c:1}));const nm=(isGate(L)?7:5);shuffle(s.s.map((_,i)=>i)).slice(0,nm).forEach(i=>{const o=shuffle([i,...shuffle(s.s.map((_,j)=>j).filter(j=>j!==i)).slice(0,n-1)]);st.push({t:'sm',s:si,i,o,a:o.indexOf(i),c:1})});return st}
   if(g==='build'){const maxW=Math.min(13,5+L),minW=Math.max(3,maxW-5);const pool=[];const okLen=t=>{const w=t.split(' ').length;return w>=minW&&w<=maxW};
     C.stories.forEach(s=>s.s.forEach(x=>{if(!/["“”]/.test(x[0])&&okLen(x[0]))pool.push([x[0],x[1]])}));
     C.units.forEach(U=>U.items.forEach(it=>{const t=it[0].replace('___',it[1][it[2]]);if(okLen(t))pool.push([t,''])}));
-    const ns=isGate(L)?8:6;shuffle(pool).slice(0,ns).forEach(([t,he])=>{const tk=t.split(' ');let k=shuffle(tk),z=0;while(k.join(' ')===t&&z++<5)k=shuffle(tk);st.push({t:'build',toks:k,answer:t,he,c:1})});return st}
-  if(g==='reply'){const max=Math.min(C.dialogs.length,8+L*4);const idx=shuffle([...Array(max).keys()]).slice(0,N);idx.forEach(i=>{const d=C.dialogs[i];const o=shuffle([2,3,4]);st.push({t:'dq',i,o,a:o.indexOf(2),c:1})});return st}
-  if(g==='qw'){const W=['What','Where','When','Who','Why','How','Which'];shuffle([...Array(C.qwords.length).keys()]).slice(0,N).forEach(i=>{const q=C.qwords[i];const o=shuffle([q[1],...shuffle(W.filter(x=>x!==q[1])).slice(0,n-1)]);st.push({t:'qq',i,o,a:o.indexOf(q[1]),c:1})});return st}
+    const ns=isGate(L)?8:6;const heOf=Object.fromEntries(pool);lru('build',Object.keys(heOf),ns).forEach(t=>{const he=heOf[t];const tk=t.split(' ');let k=shuffle(tk),z=0;while(k.join(' ')===t&&z++<5)k=shuffle(tk);st.push({t:'build',toks:k,answer:t,he,c:1})});return st}
+  if(g==='reply'){const max=Math.min(C.dialogs.length,24+L*6);const idx=lru('reply',[...Array(max).keys()],N);idx.forEach(i=>{const d=C.dialogs[i];const o=shuffle([2,3,4]);st.push({t:'dq',i,o,a:o.indexOf(2),c:1})});return st}
+  if(g==='qw'){const W=['What','Where','When','Who','Why','How','Which'];lru('qw',[...Array(C.qwords.length).keys()],N).forEach(i=>{const q=C.qwords[i];const o=shuffle([q[1],...shuffle(W.filter(x=>x!==q[1])).slice(0,n-1)]);st.push({t:'qq',i,o,a:o.indexOf(q[1]),c:1})});return st}
   return st}
 function weakRound(){const ks=shuffle(weakKeys()).slice(0,8);return ks.map(k=>wq(k,pick(['listen','ctx','gap']),3)).filter(Boolean)}
 
@@ -494,20 +534,20 @@ function badgeSVG(on){return '<svg viewBox="0 0 48 48"><circle cx="24" cy="22" r
 /* ---------- round engine ---------- */
 let L=null;
 function startRound(g){hush();const lv=g==='weak'?3:lvOf(g);const steps=g==='weak'?weakRound():buildRound(g,lv);if(!steps.length){toast('אין עדיין מספיק חומר — נסי משחק אחר');return}
-  L={g,lv,steps:steps.concat([{t:'end'}]),i:0,ok:0,bad:0,xp:0,turbo:0,run:0,last:Date.now(),retry:{},total:steps.filter(s=>s.c).length};
+  L={g,lv,steps:steps.concat([{t:'end'}]),i:0,ok:0,bad:0,xp:0,paid:0,turbo:0,run:0,last:Date.now(),retry:{},total:steps.filter(s=>s.c).length};
   $('#lesson').hidden=false;document.body.style.overflow='hidden';drawStep()}
-function closeLesson(){hush();$('#pop').hidden=true;$('#lesson').hidden=true;document.body.style.overflow='';L=null;route()}
+function closeLesson(){hush();$('#pop').hidden=true;$('#lesson').hidden=true;document.body.style.overflow='';L=null;resync();route()}
 function next(){const now=Date.now();addTime((now-L.last)/1000);L.last=now;L.i++;drawStep()}
 function record(ok,k,u){const now=Date.now();addTime((now-L.last)/1000);L.last=now;S.stats.ans++;
-  if(ok){S.stats.ok++;L.ok++;L.run++;L.xp+=10;if(L.run>=3){L.turbo++;L.xp+=5}}else{L.bad++;L.run=0}
+  if(ok){S.stats.ok++;L.ok++;L.run++;let x=10,c=1;if(L.run>=3){L.turbo++;x+=5;c++}L.xp+=x;L.paid+=c;S.xp+=x;S.coins+=c;const t=today();S.days[t]=S.days[t]||{s:0,c:0,x:0};S.days[t].x+=x}else{L.bad++;L.run=0}
   if(k)srs(k,ok);if(u!=null){const id=C.units[u].id;S.gram[id]=S.gram[id]||{r:0,w:0};ok?S.gram[id].r++:S.gram[id].w++}
   ok?SND.ok():SND.bad();save();tower()}
 const PRAISE=['מעולה!','כל הכבוד!','יופי!','מדויק!','אלופה!','וואו!'];
 const OOPS=['כמעט!','לא נורא — ננסה שוב','זה בסדר, ככה לומדים'];
 function towerHTML(){const n=Math.max(1,L.total);const p=Math.min(1,L.ok/n);return '<div class="tower" aria-label="התקדמות"><div class="tw-track">'+Array.from({length:n},(_,i)=>'<i class="'+(i<L.ok?'on':'')+'"></i>').join('')+'</div><div class="tw-d" style="inset-inline-start:calc('+(p*100)+'% - 22px)">'+dragonSVG(Math.max(2,stageOf(S.xp)),L.run>=3?'happy':'ok',S.wear)+'</div></div>'}
-function tower(){const t=$('#lesson .ltow');if(t)t.innerHTML=towerHTML()+(L.run>=3?'<span class="turbo">'+FLAME+' טורבו!</span>':'')}
-function lessonShell(body,foot){const G=GAMES[L.g],W=G?WORLDS[G.w]:WORLDS.words;$('#lesson').innerHTML='<div class="ltop" style="--wc:'+W.c+'"><button class="lx" aria-label="יציאה">✕</button><div class="lmeta"><span>'+(G?esc(W.n)+' · '+bidi(G.n):'המילים הקשות שלי')+'</span><b>'+(isGate(L.lv)&&G?'אתגר שער · ':'')+'שלב '+L.lv+'</b></div>'+(L.g&&GAMES[L.g]&&GAMES[L.g].w==='gram'?'<button class="btn sm" id="rl">הכלל</button>':'')+'</div><div class="ltow">'+'</div><div class="lbody">'+body+'</div><div class="lfoot"><div>'+(foot||'')+'</div></div>';tower();
-  $('#lesson .lx').onclick=()=>modal('<h3>לצאת מהסבב?</h3><p class="mut">הדרקון באמצע הטיסה… מה שעשית עד עכשיו נשמר.</p><div class="row" style="justify-content:center"><button class="btn" data-close>להמשיך</button><button class="btn or" id="mx">לצאת</button></div>',m=>{m.querySelector('#mx').onclick=()=>{m.hidden=true;closeLesson()}});
+function tower(){const lc=$('#lesson .lcoin b');if(lc)lc.textContent=S.coins;const t=$('#lesson .ltow');if(t)t.innerHTML=towerHTML()+(L.run>=3?'<span class="turbo">'+FLAME+' טורבו!</span>':'')}
+function lessonShell(body,foot){const G=GAMES[L.g],W=G?WORLDS[G.w]:WORLDS.words;$('#lesson').innerHTML='<div class="ltop" style="--wc:'+W.c+'"><button class="lx" aria-label="יציאה">✕</button><div class="lmeta"><span>'+(G?esc(W.n)+' · '+bidi(G.n):'המילים הקשות שלי')+'</span><b>'+(isGate(L.lv)&&G?'אתגר שער · ':'')+'שלב '+L.lv+'</b></div><span class="pill lcoin" aria-label="מטבעות">'+COIN+'<b>'+S.coins+'</b></span>'+(L.g&&GAMES[L.g]&&GAMES[L.g].w==='gram'?'<button class="btn sm" id="rl">הכלל</button>':'')+'</div><div class="ltow">'+'</div><div class="lbody">'+body+'</div><div class="lfoot"><div>'+(foot||'')+'</div></div>';tower();
+  $('#lesson .lx').onclick=()=>modal('<h3>לצאת מהסבב?</h3><p class="mut">הדרקון באמצע הטיסה… המטבעות והנקודות שצברת עד עכשיו נשמרו.</p><div class="row" style="justify-content:center"><button class="btn" data-close>להמשיך</button><button class="btn or" id="mx">לצאת</button></div>',m=>{m.querySelector('#mx').onclick=()=>{m.hidden=true;closeLesson()}});
   const rl=$('#rl');if(rl)rl.onclick=()=>{const us=gramPool(L.g,L.lv);modal(us.map(u=>ruleHTML(u)).join('')+'<button class="btn pri wide" data-close style="margin-top:10px">חזרה למשחק</button>',m=>m.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>speak(b.dataset.x)))}}
 function contBtn(label){return '<button class="btn pri wide" id="cont">'+(label||'המשך')+'</button>'}
 function wireCont(){const b=$('#cont');if(b)b.onclick=()=>{hush();$('#pop').hidden=true;next()}}
@@ -578,7 +618,7 @@ function wireStory(st){const box=$('#lesson .lbody');
   box.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const p=b.nextElementSibling;p.hidden=!p.hidden;b.textContent=p.hidden?'תרגום לעברית':'להסתיר תרגום'});
   wireTaps(box);playOne(0,null,true)}
 function finish(){
-  hush();const g=L.g,G=GAMES[g],before=stageOf(S.xp);const tot=Math.max(1,L.total),pct=L.ok/tot;
+  hush();const g=L.g,G=GAMES[g],before=stageOf(S.xp-L.xp);const tot=Math.max(1,L.total),pct=L.ok/tot;
   let coins=L.ok+(L.turbo*1),gem=null,egg=null,lvMsg='',gate=isGate(L.lv);
   if(G){const gs=S.gs[g]=S.gs[g]||{n:0,ok:0,t:0};gs.n++;gs.ok+=L.ok;gs.t+=tot;
     const up=gate?pct>=.8:pct>=.85,down=!gate&&pct<=.4&&L.lv>1;
@@ -588,8 +628,8 @@ function finish(){
     const m=mission();m.done[G.w]=true;if(g==='story'&&!S.stories.includes(C.stories.length?L.steps[0].s:0))S.stories.push(L.steps[0].s);
     S.same=S.lastGame===g?S.same+1:1;S.lastGame=g}
   if(pct>=.75){const free=GEMS.map((_,i)=>i).filter(i=>!S.gems.includes(i));if(free.length){gem=free.sort((a,b)=>GEMS[a].t-GEMS[b].t||Math.random()-.5)[0];S.gems.push(gem)}else coins+=10}
-  if(pct>=1&&tot>=6){const fe=EGGS.map((_,i)=>i).filter(i=>!S.eggs.includes(i));if(fe.length){egg=fe[0];S.eggs.push(egg)}coins+=10;S.stats.perfect++}
-  S.stats.rounds++;const gained=L.xp+(gem!=null?10:0);S.xp+=gained;S.coins+=coins;const t=today();S.days[t]=S.days[t]||{s:0,c:0,x:0};S.days[t].x+=gained;S.days[t].c++;
+  if(pct>=1&&tot>=6&&!L.bad){const fe=EGGS.map((_,i)=>i).filter(i=>!S.eggs.includes(i));if(fe.length){egg=fe[0];S.eggs.push(egg)}coins+=10;S.stats.perfect++}
+  S.stats.rounds++;const gained=L.xp+(gem!=null?10:0);S.xp+=gained-L.xp;S.coins+=coins-L.paid;const t=today();S.days[t]=S.days[t]||{s:0,c:0,x:0};S.days[t].x+=gained-L.xp;S.days[t].c++;
   const mdNow=missionDone(),m=mission();if(mdNow&&!m.counted){m.counted=true;S.stats.missions++;updateStreak()}else if(minutesToday()>=S.settings.goal)updateStreak();
   const nb=checkBadges();save();SND.win();if(pct>=.75)confetti();
   const after=stageOf(S.xp);
@@ -598,7 +638,7 @@ function finish(){
   lessonShell('<div class="sec"><div class="dwrap">'+dSelf('happy','hop')+'</div><h1>'+(pct>=.75?'הדרקון הגיע לפסגה!':pct>=.5?'טיסה יפה!':'כל הכבוד שניסית!')+'</h1><p style="font-size:18px;margin:4px 0">'+L.ok+' מתוך '+tot+' נכונות</p>'+
     (gem!=null?'<div class="card find"><div>'+gemSVG(gem,56)+'</div><div><b>מצאת '+esc(GEMS[gem].n)+'!</b><p class="mut" style="margin:2px 0">האבן עברה למערת האוצרות</p></div></div>':'<div class="card find"><div style="opacity:.35">'+gemSVG(0,56)+'</div><div><b>אבן חן כמעט נמצאה!</b><p class="mut" style="margin:2px 0">צריך '+Math.ceil(tot*.75)+' תשובות נכונות כדי למצוא אותה</p></div></div>')+
     (egg!=null?'<div class="card find gold"><div>'+eggSVG(egg,true,46)+'</div><div><b>'+esc(EGGS[egg])+'!</b><p class="mut" style="margin:2px 0">סבב בלי אף טעות — ביצה נדירה</p></div></div>':'')+
-    '<p class="earn">'+COIN.replace('<svg','<svg width="22" height="22" style="vertical-align:-5px"')+' +'+coins+' · ★ +'+gained+' XP'+(L.turbo?' · '+FLAME.replace('<svg','<svg width="20" height="20" style="vertical-align:-4px"')+' טורבו ×'+L.turbo:'')+'</p>'+
+    '<p class="earn">'+COIN.replace('<svg','<svg width="22" height="22" style="vertical-align:-5px"')+' +'+coins+' · ★ +'+gained+' XP'+(L.turbo?' · '+FLAME.replace('<svg','<svg width="20" height="20" style="vertical-align:-4px"')+' טורבו ×'+L.turbo:'')+'</p><p class="mut" style="margin:-4px 0 8px">יש לך עכשיו '+S.coins+' מטבעות</p>'+
     (lvMsg?'<div class="lvlup">'+esc(lvMsg)+'</div>':'')+
     (mdNow&&!m.spun?'<div class="lvlup pink">משימת היום הושלמה! מחכה לך סיבוב בגלגל המזל</div>':wNext?'<p class="mut">משימת היום: עוד '+Object.keys(WORLDS).filter(w=>!m.done[w]).length+' עולמות · הבא: '+esc(WORLDS[wNext].n)+'</p>':'')+
     nb.map(b=>'<div class="card row" style="margin-top:8px;justify-content:center">'+badgeSVG(true).replace('<svg','<svg style="width:44px;height:44px"')+'<div><b>תג חדש: '+esc(b.n)+'</b><br><span class="mut">'+esc(b.d)+'</span></div></div>').join('')+nudge+'</div>',
@@ -610,8 +650,8 @@ function finish(){
 /* ---------- wheel & chest ---------- */
 const PRIZES=[{t:'c',v:20,n:'20 מטבעות'},{t:'g',n:'אבן חן'},{t:'c',v:30,n:'30 מטבעות'},{t:'c',v:15,n:'15 מטבעות'},{t:'c',v:50,n:'50 מטבעות'},{t:'c',v:100,n:'100 מטבעות!'}];
 function wheel(){const m=mission();if(m.spun||!missionDone())return;const cols=['#10b981','#8b5cf6','#f97316','#0ea5e9','#f59e0b','#ec4899'];let seg='';PRIZES.forEach((p,i)=>{const a0=(i*60-90)*Math.PI/180,a1=((i+1)*60-90)*Math.PI/180;seg+='<path d="M100 100 L'+(100+90*Math.cos(a0))+' '+(100+90*Math.sin(a0))+' A90 90 0 0 1 '+(100+90*Math.cos(a1))+' '+(100+90*Math.sin(a1))+'Z" fill="'+cols[i]+'"/>';const am=((i+.5)*60-90)*Math.PI/180;seg+='<text x="'+(100+58*Math.cos(am))+'" y="'+(100+58*Math.sin(am)+5)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="Rubik">'+(p.t==='g'?'אבן':p.v)+'</text>'});
-  modal('<h2>גלגל המזל</h2><p class="mut">השלמת את משימת היום!</p><div class="wheelw"><svg viewBox="0 0 200 200" id="wh" class="wheel">'+seg+'<circle cx="100" cy="100" r="16" fill="#fff"/></svg><div class="wptr"></div></div><button class="btn or wide" id="spin">לסובב!</button>',mm=>{mm.querySelector('#spin').onclick=e=>{e.target.disabled=true;const k=Math.random()<.05?5:Math.floor(Math.random()*5);const p=PRIZES[k];const rot=360*5+(360-(k*60+30));const w=mm.querySelector('#wh');w.style.transform='rotate('+rot+'deg)';m.spun=true;
-    setTimeout(()=>{let txt=p.n;if(p.t==='c')S.coins+=p.v;else{const free=GEMS.map((_,i)=>i).filter(i=>!S.gems.includes(i));if(free.length){const gi=free[0];S.gems.push(gi);txt=GEMS[gi].n}else{S.coins+=30;txt='30 מטבעות'}}save();topbar();SND.win();confetti();e.target.outerHTML='<div class="lvlup">זכית: '+esc(txt)+'!</div><button class="btn pri wide" data-close style="margin-top:8px">יש!</button>'},3200)}})}
+  modal('<h2>גלגל המזל</h2><p class="mut">השלמת את משימת היום!</p><div class="wheelw"><svg viewBox="0 0 200 200" id="wh" class="wheel">'+seg+'<circle cx="100" cy="100" r="16" fill="#fff"/></svg><div class="wptr"></div></div><button class="btn or wide" id="spin">לסובב!</button>',mm=>{mm.querySelector('#spin').onclick=e=>{e.target.disabled=true;const k=Math.random()<.05?5:Math.floor(Math.random()*5);const p=PRIZES[k];const rot=360*5+(360-(k*60+30));const w=mm.querySelector('#wh');w.style.transform='rotate('+rot+'deg)';m.spun=true;let txt=p.n;if(p.t==='c')S.coins+=p.v;else{const free=GEMS.map((_,i)=>i).filter(i=>!S.gems.includes(i));if(free.length){const gi=free[0];S.gems.push(gi);txt=GEMS[gi].n}else{S.coins+=30;txt='30 מטבעות'}}save();
+    setTimeout(()=>{topbar();SND.win();confetti();e.target.outerHTML='<div class="lvlup">זכית: '+esc(txt)+'!</div><button class="btn pri wide" data-close style="margin-top:8px">יש!</button>'},3200)}})}
 function openChest(){if(S.chest===today())return;S.chest=today();let txt;if(Math.random()<.2){const free=GEMS.map((_,i)=>i).filter(i=>!S.gems.includes(i));if(free.length){S.gems.push(free[0]);txt=GEMS[free[0]].n}}if(!txt){const v=10+Math.floor(Math.random()*4)*5;S.coins+=v;txt=v+' מטבעות'}save();topbar();SND.win();confetti();modal('<svg viewBox="0 0 40 40" width="90" height="90">'+decoSVG('chest').replace(/^<svg[^>]*>|<\/svg>$/g,'')+'</svg><h2>תיבת האוצר נפתחה!</h2><p style="font-size:19px">זכית: <b>'+esc(txt)+'</b></p><p class="mut">מחר מחכה עוד תיבה</p><button class="btn pri wide" data-close>יש!</button>');vHome()}
 
 /* ---------- views ---------- */
@@ -686,11 +726,11 @@ function vParent(){
     '<div class="card" style="margin-top:12px"><b>איפוס</b><p class="mut" style="font-size:14px">מוחק את כל ההתקדמות במכשיר הזה. כדאי לשמור גיבוי קודם.</p><button class="btn sm" id="rs">איפוס הכול</button></div>';
     $('#sg').onchange=e=>{S.settings.goal=+e.target.value;save()};$('#sr').onchange=e=>{S.settings.rate=+e.target.value;save()};$('#sv').onchange=e=>{S.settings.voice=e.target.value;save()};$('#st').onclick=()=>speak("Hello! I am your dragon. Let's learn English together!");$('#ss').onchange=e=>{S.settings.sound=e.target.checked;save()};
     $('#sp').onclick=()=>{const v=$('#np').value;if(!/^\d{4}$/.test(v)){toast('צריך 4 ספרות');return}S.settings.pin=v;save();toast('הקוד עודכן')};
-    $('#rs').onclick=()=>modal('<h3>למחוק את כל ההתקדמות?</h3><p class="mut">אי אפשר לבטל את זה בלי גיבוי.</p><div class="row" style="justify-content:center"><button class="btn" data-close>ביטול</button><button class="btn or" id="rr">כן, לאפס</button></div>',m=>{m.querySelector('#rr').onclick=()=>{const pin=S.settings.pin,pw=S.pw;S=DEF();S.settings.pin=pin;S.pw=pw;save();rebuild();m.hidden=true;topbar();toast('ההתקדמות אופסה');vParent()}});}
+    $('#rs').onclick=()=>modal('<h3>למחוק את כל ההתקדמות?</h3><p class="mut">אי אפשר לבטל את זה בלי גיבוי.</p><div class="row" style="justify-content:center"><button class="btn" data-close>ביטול</button><button class="btn or" id="rr">כן, לאפס</button></div>',m=>{m.querySelector('#rr').onclick=()=>{const pin=S.settings.pin,pw=S.pw;S=DEF();S.settings.pin=pin;S.pw=pw;S.fixDec17=true;save(true);rebuild();m.hidden=true;topbar();toast('ההתקדמות אופסה');vParent()}});}
   if(pTab==='bak'){const code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));P.innerHTML='<div class="card"><b>קוד גיבוי</b><p class="mut" style="font-size:14px;margin:4px 0">ההתקדמות נשמרת רק בטלפון הזה. כדאי להעתיק את הקוד מדי פעם ולשמור אותו (למשל לשלוח לעצמך בוואטסאפ).</p><textarea id="bc" readonly style="min-height:90px;font-size:12px">'+esc(code)+'</textarea><button class="btn pri wide" id="bcopy" style="margin-top:8px">העתקה</button></div>'+
     '<div class="card" style="margin-top:12px"><b>שחזור מגיבוי</b><textarea id="br" placeholder="להדביק כאן קוד גיבוי" style="min-height:90px;font-size:12px"></textarea><button class="btn wide" id="brs" style="margin-top:8px">שחזור</button></div>';
     $('#bcopy').onclick=()=>{const t=$('#bc');t.select();try{navigator.clipboard.writeText(code).then(()=>toast('הועתק!'),()=>toast('סמני את הקוד והעתיקי ידנית'))}catch(e){toast('סמני את הקוד והעתיקי ידנית')}};
-    $('#brs').onclick=()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob($('#br').value.trim()))));if(!o||typeof o.xp!=='number')throw 0;const d=DEF();S=Object.assign(d,o,{settings:Object.assign(d.settings,o.settings||{}),stats:Object.assign(d.stats,o.stats||{})});save();rebuild();topbar();toast('השחזור הצליח!');vParent()}catch(e){toast('הקוד לא תקין')}};}
+    $('#brs').onclick=()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob($('#br').value.trim()))));if(!o||typeof o.xp!=='number')throw 0;const d=DEF();S=Object.assign(d,o,{settings:Object.assign(d.settings,o.settings||{}),stats:Object.assign(d.stats,o.stats||{})});save(true);rebuild();topbar();toast('השחזור הצליח!');vParent()}catch(e){toast('הקוד לא תקין')}};}
 }
 
 /* ---------- intro tour ---------- */
@@ -702,7 +742,18 @@ const VIEWS={home:vHome,worlds:vWorlds,cave:vCave,dict:vDict,parent:vParent};
 function route(){if(L)return;hush();const h=location.hash.slice(1);let v=VIEWS[h]?h:'home';if(/^w-(words|gram|read|talk)$/.test(h))v=h;if(v!=='parent')pOK=false;topbar();document.querySelectorAll('.bnav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v||(v.startsWith('w-')&&a.dataset.v==='worlds')));if(v.startsWith('w-'))vWorld(v.slice(2));else VIEWS[v]();window.scrollTo(0,0)}
 window.addEventListener('hashchange',route);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hush();if(L)L.last=Date.now()}else if(L)L.last=Date.now()});
-route();tour();
+/* one time: easy words already answered right go to long rest, and coins lost by leaving mid-round come back */
+function repair(){if(S.fixDec17)return;S.fixDec17=true;let spread=0;
+  for(const k of learnedKeys()){const r=S.words[k];if(EASY(k)&&r.r>0&&r.w===0&&r.b<5){r.b=5;r.d=addDays(today(),12+(spread++%20))}}
+  let done=0;for(const g in S.gs)done+=S.gs[g].ok||0;const back=S.stats.rounds?Math.min(150,Math.max(0,S.stats.ok-done)):0;S.coins+=back;save();
+  if(back>0&&S.toured)modal('<div class="dwrap" style="margin:0 auto;width:150px">'+dSelf('happy','hop')+'</div><h2>מצאתי לך מטבעות!</h2><p style="font-size:18px">מטבעות מסבבים שיצאת מהם באמצע לא נשמרו. החזרתי לך <b>'+back+'</b>, ומעכשיו כל מטבע נשמר מיד.</p><button class="btn pri wide" data-close>יש!</button>')}
+function resync(){if(L)return;const o=readLS();if(o&&(o.rev||0)>BASE.rev){adopt(o);route()}}
+window.addEventListener('storage',e=>{if(e.key===KEY)resync()});
+window.addEventListener('pageshow',e=>{if(e.persisted)resync()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else resync()});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+route();
+Promise.race([idbGet(),new Promise(r=>setTimeout(()=>r(null),1500))]).then(t=>{let o=null;try{o=t&&JSON.parse(t)}catch(e){}if(!L&&o&&(o.rev||0)>(S.rev||0)){adopt(o);save();route()}repair();route();tour()});
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{scope:'./'})}catch(e){}
 }
 </script>
