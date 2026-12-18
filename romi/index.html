@@ -706,7 +706,7 @@ function vParent(){
   V.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{pTab=b.dataset.t;vParent()});
   const P=$('#pt');
   if(pTab==='prog'){const days=[];for(let i=13;i>=0;i--){const d=addDays(today(),-i);days.push([d,Math.round(((S.days[d]||{}).s||0)/60)])}const mx=Math.max(S.settings.goal,...days.map(x=>x[1]));let wk=0;days.slice(7).forEach(x=>wk+=x[1]);const weak=weakKeys().slice(0,15);
-    P.innerHTML='<div class="stat3"><div><b>'+shownStreak()+'</b><span>רצף ימים</span></div><div><b>'+S.stats.missions+'</b><span>משימות יומיות</span></div><div><b>'+wk+'</b><span>דקות בשבוע האחרון</span></div><div><b>'+learnedKeys().length+'</b><span>מילים שנלמדו</span></div><div><b>'+mastered()+'</b><span>מילים בשליטה</span></div><div><b>'+(S.stats.ans?Math.round(S.stats.ok/S.stats.ans*100):0)+'%</b><span>תשובות נכונות</span></div></div>'+
+    const saved=(()=>{try{const o=readLS();return o?o.rev:0}catch(e){return 0}})();P.innerHTML='<div class="card" style="margin-bottom:12px"><b>איפה נשמרת ההתקדמות</b><p class="mut" style="margin:4px 0;font-size:14px">פתוח עכשיו ב: '+esc(PLACE)+' · מטבעות: '+S.coins+' · שמירות: '+saved+'</p>'+(STANDALONE?'':'<p style="margin:4px 0;font-size:14px;color:var(--no)">שימי לב: המשחק לא פתוח מהאייקון. בכל דפדפן ההתקדמות נשמרת בנפרד, לכן כדאי שרומי תפתח תמיד מהאייקון של הדרקון.</p>')+'</div><div class="stat3"><div><b>'+shownStreak()+'</b><span>רצף ימים</span></div><div><b>'+S.stats.missions+'</b><span>משימות יומיות</span></div><div><b>'+wk+'</b><span>דקות בשבוע האחרון</span></div><div><b>'+learnedKeys().length+'</b><span>מילים שנלמדו</span></div><div><b>'+mastered()+'</b><span>מילים בשליטה</span></div><div><b>'+(S.stats.ans?Math.round(S.stats.ok/S.stats.ans*100):0)+'%</b><span>תשובות נכונות</span></div></div>'+
     '<div class="card" style="margin-top:12px"><b>דקות משחק — 14 ימים אחרונים</b><div class="bars">'+days.map(([d,m])=>'<div><i class="'+(m>=S.settings.goal?'':'lo')+'" style="height:'+Math.max(2,m/mx*80)+'px;'+(m>0&&m<S.settings.goal?'background:#6ee7b7':'')+'"></i><small>'+d.slice(8)+'</small></div>').join('')+'</div><p class="mut" style="font-size:13px;margin:6px 0 0">ירוק כהה = הגיעה ליעד של '+S.settings.goal+' דקות</p></div>'+
     '<div class="card" style="margin-top:12px"><b>לפי משחק</b>'+Object.keys(WORLDS).map(w=>'<p class="mut" style="margin:10px 0 2px;font-weight:700;color:'+WORLDS[w].d+'">'+esc(WORLDS[w].n)+'</p>'+Object.keys(GAMES).filter(g=>GAMES[g].w===w).map(g=>{const s=S.gs[g];const p=s&&s.t?Math.round(s.ok/s.t*100):null;return '<div class="prow"><span>'+bidi(GAMES[g].n)+' · שלב '+Math.min(10,lvOf(g))+'</span><div class="stage"><i style="width:'+(p||0)+'%"></i></div><b style="width:66px;text-align:left;font-size:13px">'+(s?p+'% · '+s.n+'×':'—')+'</b></div>'}).join('')).join('')+'</div>'+
     '<div class="card" style="margin-top:12px"><b>דקדוק — אחוז הצלחה</b>'+C.units.map(U=>{const g=S.gram[U.id];const p=g&&(g.r+g.w)?Math.round(g.r/(g.r+g.w)*100):null;return '<div class="prow"><span class="en" style="text-align:right">'+esc(U.title)+'</span><div class="stage"><i style="width:'+(p||0)+'%"></i></div><b style="width:42px;text-align:left">'+(p==null?'—':p+'%')+'</b></div>'}).join('')+'</div>'+
@@ -742,6 +742,18 @@ const VIEWS={home:vHome,worlds:vWorlds,cave:vCave,dict:vDict,parent:vParent};
 function route(){if(L)return;hush();const h=location.hash.slice(1);let v=VIEWS[h]?h:'home';if(/^w-(words|gram|read|talk)$/.test(h))v=h;if(v!=='parent')pOK=false;topbar();document.querySelectorAll('.bnav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v||(v.startsWith('w-')&&a.dataset.v==='worlds')));if(v.startsWith('w-'))vWorld(v.slice(2));else VIEWS[v]();window.scrollTo(0,0)}
 window.addEventListener('hashchange',route);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hush();if(L)L.last=Date.now()}else if(L)L.last=Date.now()});
+/* where is the game running? progress lives separately in each browser, so warn when it is not the installed app */
+const UA=navigator.userAgent||'';
+const INAPP=/WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Line\/|Telegram|TikTok|Snapchat|; wv\)/i.test(UA);
+const STANDALONE=(()=>{try{return matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true}catch(e){return false}})();
+const ANDROID=/Android/i.test(UA),IOS=/iPhone|iPad|iPod/i.test(UA);
+const PLACE=STANDALONE?'האפליקציה המותקנת (האייקון של הדרקון)':INAPP?'דפדפן פנימי של אפליקציה אחרת (למשל וואטסאפ)':'דפדפן רגיל';
+function placeWarn(){if(STANDALONE)return;
+  if(INAPP){const url=location.href.split('#')[0];const chrome='intent://'+url.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.android.chrome;end';
+    modal('<div class="dwrap" style="margin:0 auto;width:130px">'+dSelf('sad')+'</div><h2>רגע! זה לא המקום של הדרקון</h2><p style="font-size:17px">פתחת את המשחק מתוך '+(/WhatsApp/i.test(UA)?'וואטסאפ':'אפליקציה אחרת')+'. כאן המטבעות וההתקדמות <b>לא נשמרים</b> יחד עם המשחק שלך.</p><p style="font-size:17px">כדי לשחק, סגרי את המסך הזה ופתחי את המשחק מ<b>האייקון של הדרקון</b> במסך הבית.</p>'+(ANDROID?'<a class="btn pri wide" href="'+esc(chrome)+'" style="text-decoration:none;margin-bottom:8px">פתיחה ב-Chrome</a>':'')+'<button class="btn wide" data-close>הבנתי</button>');return true}
+  if(!sessionStorage.getItem('romi_place_ok')){try{sessionStorage.setItem('romi_place_ok','1')}catch(e){}
+    modal('<div class="dwrap" style="margin:0 auto;width:120px">'+dSelf('ok')+'</div><h2>שמירה על המטבעות</h2><p style="font-size:17px">המשחק פתוח עכשיו בדפדפן. המטבעות וההתקדמות נשמרים <b>בנפרד בכל מקום שפותחים בו</b>.</p><p style="font-size:17px">כדי שהכול יישמר במקום אחד, תמיד לפתוח מ<b>האייקון של הדרקון</b> במסך הבית'+(IOS?' (בספארי: כפתור השיתוף ← "הוספה למסך הבית")':' (בכרום: ⋮ ← "התקנת אפליקציה")')+'.</p><button class="btn pri wide" data-close>הבנתי</button>');return true}
+  return false}
 /* one time: easy words already answered right go to long rest, and coins lost by leaving mid-round come back */
 function repair(){if(S.fixDec17)return;S.fixDec17=true;let spread=0;
   for(const k of learnedKeys()){const r=S.words[k];if(EASY(k)&&r.r>0&&r.w===0&&r.b<5){r.b=5;r.d=addDays(today(),12+(spread++%20))}}
@@ -753,7 +765,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted)resync()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else resync()});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 route();
-Promise.race([idbGet(),new Promise(r=>setTimeout(()=>r(null),1500))]).then(t=>{let o=null;try{o=t&&JSON.parse(t)}catch(e){}if(!L&&o&&(o.rev||0)>(S.rev||0)){adopt(o);save();route()}repair();route();tour()});
+Promise.race([idbGet(),new Promise(r=>setTimeout(()=>r(null),1500))]).then(t=>{let o=null;try{o=t&&JSON.parse(t)}catch(e){}if(!L&&o&&(o.rev||0)>(S.rev||0)){adopt(o);save();route()}repair();route();if(!placeWarn())tour()});
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{scope:'./'})}catch(e){}
 }
 </script>
