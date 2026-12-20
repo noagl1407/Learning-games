@@ -368,7 +368,7 @@ const SND={ok:()=>tone([[660,.12],[990,.2]]),bad:()=>tone([[330,.18],[247,.28]])
 
 
 /* ---------- dragon ---------- */
-const STAGES=[{n:'ביצה',x:0},{n:'ביצה שזזה',x:400},{n:'גוזל דרקון',x:1200},{n:'דרקון תינוק',x:3000},{n:'דרקון צעיר',x:6000},{n:'דרקון גדול',x:10000}];
+const STAGES=[{n:'ביצה',x:0},{n:'ביצה שזזה',x:250},{n:'גוזל דרקון',x:800},{n:'דרקון תינוק',x:2000},{n:'דרקון צעיר',x:4000},{n:'דרקון גדול',x:7000}];
 const stageOf=xp=>{let s=0;STAGES.forEach((x,i)=>{if(xp>=x.x)s=i});return s};
 const ITEMS=[{id:'bow',n:'פפיון',p:40},{id:'glasses',n:'משקפיים',p:60},{id:'cap',n:'כובע מצחייה',p:80},{id:'scarf',n:'צעיף',p:100},{id:'headphones',n:'אוזניות',p:120},{id:'crown',n:'כתר',p:200}];
 function dragonSVG(st,mood,wear,cls){
@@ -534,7 +534,7 @@ function badgeSVG(on){return '<svg viewBox="0 0 48 48"><circle cx="24" cy="22" r
 /* ---------- round engine ---------- */
 let L=null;
 function startRound(g){hush();const lv=g==='weak'?3:lvOf(g);const steps=g==='weak'?weakRound():buildRound(g,lv);if(!steps.length){toast('אין עדיין מספיק חומר — נסי משחק אחר');return}
-  L={g,lv,steps:steps.concat([{t:'end'}]),i:0,ok:0,bad:0,xp:0,paid:0,turbo:0,run:0,last:Date.now(),retry:{},total:steps.filter(s=>s.c).length};
+  L={g,lv,steps:steps.concat([{t:'end'}]),i:0,ok:0,bad:0,xp:0,paid:0,turbo:0,run:0,last:Date.now(),retry:{},total:steps.reduce((n,x)=>n+(x.c?1:x.t==='match'?x.ks.length:0),0)};
   $('#lesson').hidden=false;document.body.style.overflow='hidden';drawStep()}
 function closeLesson(){hush();$('#pop').hidden=true;$('#lesson').hidden=true;document.body.style.overflow='';L=null;resync();route()}
 function next(){const now=Date.now();addTime((now-L.last)/1000);L.last=now;L.i++;drawStep()}
@@ -619,18 +619,18 @@ function wireStory(st){const box=$('#lesson .lbody');
   wireTaps(box);playOne(0,null,true)}
 function finish(){
   hush();const g=L.g,G=GAMES[g],before=stageOf(S.xp-L.xp);const tot=Math.max(1,L.total),pct=L.ok/tot;
-  let coins=L.ok+(L.turbo*1),gem=null,egg=null,lvMsg='',gate=isGate(L.lv);
+  let coins=L.ok+(L.turbo*1)+(G?10:5)+(pct>=.5?5:0),gem=null,egg=null,lvMsg='',gate=isGate(L.lv);
   if(G){const gs=S.gs[g]=S.gs[g]||{n:0,ok:0,t:0};gs.n++;gs.ok+=L.ok;gs.t+=tot;
-    const up=gate?pct>=.8:pct>=.85,down=!gate&&pct<=.4&&L.lv>1;
+    const up=gate?pct>=.7:pct>=.75,down=!gate&&pct<.3&&L.lv>1;
     if(up&&L.lv<=10){S.lv[g]=L.lv+1;lvMsg=L.lv===10?'עברת את שלב 10 — את אלופת המשחק!':gate?'עברת את אתגר השער! שלב '+(L.lv+1)+' נפתח':'עלית לשלב '+(L.lv+1)+'!'}
     else if(down){S.lv[g]=L.lv-1;lvMsg='ננסה שלב קצת יותר קל, ואז נעלה'}
-    else if(gate&&!up)lvMsg='כמעט! צריך 8 מתוך 10 כדי לעבור את השער';
+    else if(gate&&!up)lvMsg='כמעט! צריך 7 מתוך 10 כדי לעבור את השער';
     const m=mission();m.done[G.w]=true;if(g==='story'&&!S.stories.includes(C.stories.length?L.steps[0].s:0))S.stories.push(L.steps[0].s);
     S.same=S.lastGame===g?S.same+1:1;S.lastGame=g}
   if(pct>=.75){const free=GEMS.map((_,i)=>i).filter(i=>!S.gems.includes(i));if(free.length){gem=free.sort((a,b)=>GEMS[a].t-GEMS[b].t||Math.random()-.5)[0];S.gems.push(gem)}else coins+=10}
   if(pct>=1&&tot>=6&&!L.bad){const fe=EGGS.map((_,i)=>i).filter(i=>!S.eggs.includes(i));if(fe.length){egg=fe[0];S.eggs.push(egg)}coins+=10;S.stats.perfect++}
-  S.stats.rounds++;const gained=L.xp+(gem!=null?10:0);S.xp+=gained-L.xp;S.coins+=coins-L.paid;const t=today();S.days[t]=S.days[t]||{s:0,c:0,x:0};S.days[t].x+=gained-L.xp;S.days[t].c++;
-  const mdNow=missionDone(),m=mission();if(mdNow&&!m.counted){m.counted=true;S.stats.missions++;updateStreak()}else if(minutesToday()>=S.settings.goal)updateStreak();
+  S.stats.rounds++;const gained=L.xp+(gem!=null?10:0)+30;S.xp+=gained-L.xp;S.coins+=coins-L.paid;const t=today();S.days[t]=S.days[t]||{s:0,c:0,x:0};S.days[t].x+=gained-L.xp;S.days[t].c++;
+  const mdNow=missionDone(),m=mission();if(mdNow&&!m.counted){m.counted=true;S.stats.missions++;S.coins+=25;updateStreak()}else if(minutesToday()>=S.settings.goal)updateStreak();
   const nb=checkBadges();save();SND.win();if(pct>=.75)confetti();
   const after=stageOf(S.xp);
   const wNext=Object.keys(WORLDS).find(w=>!m.done[w]);
@@ -640,7 +640,7 @@ function finish(){
     (egg!=null?'<div class="card find gold"><div>'+eggSVG(egg,true,46)+'</div><div><b>'+esc(EGGS[egg])+'!</b><p class="mut" style="margin:2px 0">סבב בלי אף טעות — ביצה נדירה</p></div></div>':'')+
     '<p class="earn">'+COIN.replace('<svg','<svg width="22" height="22" style="vertical-align:-5px"')+' +'+coins+' · ★ +'+gained+' XP'+(L.turbo?' · '+FLAME.replace('<svg','<svg width="20" height="20" style="vertical-align:-4px"')+' טורבו ×'+L.turbo:'')+'</p><p class="mut" style="margin:-4px 0 8px">יש לך עכשיו '+S.coins+' מטבעות</p>'+
     (lvMsg?'<div class="lvlup">'+esc(lvMsg)+'</div>':'')+
-    (mdNow&&!m.spun?'<div class="lvlup pink">משימת היום הושלמה! מחכה לך סיבוב בגלגל המזל</div>':wNext?'<p class="mut">משימת היום: עוד '+Object.keys(WORLDS).filter(w=>!m.done[w]).length+' עולמות · הבא: '+esc(WORLDS[wNext].n)+'</p>':'')+
+    (mdNow&&!m.spun?'<div class="lvlup pink">משימת היום הושלמה! קיבלת 25 מטבעות בונוס, ומחכה לך סיבוב בגלגל המזל</div>':wNext?'<p class="mut">משימת היום: עוד '+Object.keys(WORLDS).filter(w=>!m.done[w]).length+' עולמות · הבא: '+esc(WORLDS[wNext].n)+'</p>':'')+
     nb.map(b=>'<div class="card row" style="margin-top:8px;justify-content:center">'+badgeSVG(true).replace('<svg','<svg style="width:44px;height:44px"')+'<div><b>תג חדש: '+esc(b.n)+'</b><br><span class="mut">'+esc(b.d)+'</span></div></div>').join('')+nudge+'</div>',
     '<div class="row" style="flex-wrap:nowrap"><button class="btn" id="home2" style="flex:1">לבית</button>'+(G?'<button class="btn pri" id="again" style="flex:1">עוד סבב</button>':'')+'</div>');
   const goHome=()=>{closeLesson();location.hash='#home';if(after>before)setTimeout(()=>{confetti();modal('<div class="dwrap" style="margin:0 auto">'+dSelf('happy','hop')+'</div><h2>'+(after===1?'הביצה זזה!':after===2?'הביצה בקעה!':'הדרקון גדל!')+'</h2><p>'+esc(S.name)+' הוא עכשיו <b>'+STAGES[after].n+'</b>. תודה שאת מאכילה אותו במילים!</p><button class="btn pri wide" data-close>יש!</button>')},300);else if(mdNow&&!m.spun)setTimeout(wheel,300)};
