@@ -247,6 +247,7 @@ label.f{display:block;font-weight:500;margin:10px 0 4px;font-size:15px}
 .slot.right{border-style:solid;border-color:var(--em);background:var(--emS)}.slot.wrong{border-style:solid;border-color:var(--no);background:var(--noS)}
 .toks{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .tok{font:inherit;font-size:18px;padding:8px 14px;border-radius:12px;border:2px solid var(--tl);background:var(--emS);color:var(--ink);min-height:46px;cursor:pointer;box-shadow:0 3px 0 var(--line)}
+.sent .base{color:#7c3aed;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -281,7 +282,7 @@ const addDays=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);r
 const diffDays=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
 const weekId=s=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()-d.getDay());return fmtD(d)};
 const plain=s=>String(s).replace(/\*/g,'');
-const BRE=/[A-Za-z][A-Za-z0-9'’ ,.!?\/…·\-]*[A-Za-z0-9.!?…]|[A-Za-z]/g;
+const BRE=/[A-Za-z][A-Za-z0-9'’ ,.!?\/…·\-→]*[A-Za-z0-9.!?…]|[A-Za-z]/g;
 const bidi=t=>{t=String(t);let out='',last=0;t.replace(BRE,(m,off)=>{out+=esc(t.slice(last,off))+'<bdi dir="ltr">'+esc(m)+'</bdi>';last=off+m.length;return m});return out+esc(t.slice(last))};
 const markHL=s=>esc(s).replace(/\*(.+?)\*/g,'<mark>$1</mark>');
 const markGap=s=>esc(s).replace(/\*(.+?)\*/,'<span class="gap"></span>');
@@ -487,7 +488,8 @@ function wq(k,q,n){const w=BY[k];if(!w)return null;if((q==='gap'||q==='ctx')&&!h
   if(q==='gap')return Object.assign({t:'wq',k,q,c:1},mc(w,'en',n));
   return Object.assign({t:'wq',k,q,c:1},mc(w,'he',n))}
 function gramPool(g,L){const m={more:L<=2?['cmp']:L<=4?['cmp','sup']:L<=6?['sup','cmpx']:['cmp','sup','cmpx'],bhc:L<=2?['be','have']:['be','have','can'],now:L<=2?['ps','pp']:['mix','ps','pp'],past:L<=2?['was']:L<=4?['was','pastp']:L<=8?['pastp']:['was','pastp'],which:L<=2?['be','have']:L<=4?['be','have','can']:L<=6?['have','can','ps','pp']:L<=8?['ps','pp','mix','was']:['mix','was','pastp','can','cmpx']}[g];return m.map(UID)}
-function gramStep(u,i,kind){const it=C.units[u].items[i];if(kind==='which'){const sents=it[1].map(o=>it[0].replace('___',o));const o=shuffle(sents.map((t,j)=>({t,j})));return{t:'gq',u,i,which:1,o:o.map(x=>x.t),a:o.findIndex(x=>x.j===it[2]),c:1}}const o=shuffle(it[1].map((t,j)=>({t,j})));return{t:'gq',u,i,o:o.map(x=>x.t),a:o.findIndex(x=>x.j===it[2]),c:1}}
+const fillG=(t,w)=>t.replace(/___( \([^)]*\))?/,w);
+function gramStep(u,i,kind){const it=C.units[u].items[i];if(kind==='which'){const sents=it[1].map(o=>fillG(it[0],o));const o=shuffle(sents.map((t,j)=>({t,j})));return{t:'gq',u,i,which:1,o:o.map(x=>x.t),a:o.findIndex(x=>x.j===it[2]),c:1}}const o=shuffle(it[1].map((t,j)=>({t,j})));return{t:'gq',u,i,o:o.map(x=>x.t),a:o.findIndex(x=>x.j===it[2]),c:1}}
 function buildRound(g,L){const N=isGate(L)?10:8,n=nOptsL(L),st=[];
   if(GAMES[g].w==='words'){
     if(g==='pairs'){const per=L>=6?5:4;const boards=isGate(L)?3:2;const {nw,ks:k0}=wordSet(g,per*boards);const ks=shuffle(k0);nw.filter(k=>!EASY(k)).forEach(k=>st.push({t:'intro',k}));for(let b=0;b<boards;b++){const part=ks.slice(b*per,b*per+per);if(part.length>=3)st.push({t:'match',ks:part})}return st}
@@ -500,7 +502,7 @@ function buildRound(g,L){const N=isGate(L)?10:8,n=nOptsL(L),st=[];
   if(g==='story'){const max=Math.min(24,3+L*3);const cand=[...Array(max).keys()];const unread=cand.filter(i=>!S.stories.includes(i));const si=unread.length?unread[0]:lru('story',cand,1)[0];const s=C.stories[si];st.push({t:'story',s:si});s.q.forEach((_,i)=>st.push({t:'sq',s:si,i,c:1}));const nm=(isGate(L)?7:5);shuffle(s.s.map((_,i)=>i)).slice(0,nm).forEach(i=>{const o=shuffle([i,...shuffle(s.s.map((_,j)=>j).filter(j=>j!==i)).slice(0,n-1)]);st.push({t:'sm',s:si,i,o,a:o.indexOf(i),c:1})});return st}
   if(g==='build'){const maxW=Math.min(13,5+L),minW=Math.max(3,maxW-5);const pool=[];const okLen=t=>{const w=t.split(' ').length;return w>=minW&&w<=maxW};
     C.stories.forEach(s=>s.s.forEach(x=>{if(!/["“”]/.test(x[0])&&okLen(x[0]))pool.push([x[0],x[1]])}));
-    C.units.forEach(U=>U.items.forEach(it=>{const t=it[0].replace('___',it[1][it[2]]);if(okLen(t))pool.push([t,''])}));
+    C.units.forEach(U=>U.items.forEach(it=>{const t=fillG(it[0],it[1][it[2]]);if(okLen(t))pool.push([t,''])}));
     const ns=isGate(L)?8:6;const heOf=Object.fromEntries(pool);lru('build',Object.keys(heOf),ns).forEach(t=>{const he=heOf[t];const tk=t.split(' ');let k=shuffle(tk),z=0;while(k.join(' ')===t&&z++<5)k=shuffle(tk);st.push({t:'build',toks:k,answer:t,he,c:1})});return st}
   if(g==='reply'){const max=Math.min(C.dialogs.length,24+L*6);const idx=lru('reply',[...Array(max).keys()],N);idx.forEach(i=>{const d=C.dialogs[i];const o=shuffle([2,3,4]);st.push({t:'dq',i,o,a:o.indexOf(2),c:1})});return st}
   if(g==='qw'){const W=['What','Where','When','Who','Why','How','Which'];lru('qw',[...Array(C.qwords.length).keys()],N).forEach(i=>{const q=C.qwords[i];const o=shuffle([q[1],...shuffle(W.filter(x=>x!==q[1])).slice(0,n-1)]);st.push({t:'qq',i,o,a:o.indexOf(q[1]),c:1})});return st}
@@ -589,10 +591,10 @@ function drawStep(){
     lessonShell('<p class="qp">מה פירוש המשפט?</p><div class="sent row" style="justify-content:space-between;flex-wrap:nowrap"><span class="se" style="font-size:20px">'+tokens(x[0])+'</span><button class="ic" id="w1">'+SPK+'</button></div><p class="mut" style="font-size:14px;margin:0 0 10px">אפשר להקיש על מילה כדי לראות מה היא אומרת</p>'+optsHTML(s.o.map(j=>st.s[j][1]),false),'');
     $('#w1').onclick=()=>speak(x[0]);speak(x[0]);wireTaps($('#lesson .sent'));wireOpts(s.a,ok=>{record(ok,null);feedback(ok,esc(x[1]))});return}
   if(s.t==='rule'){S.seenRule[C.units[s.u].id]=1;save();lessonShell('<p class="qp">לפני שמתחילים — הכלל</p>'+ruleHTML(s.u),contBtn('הבנתי, למשחק!'));document.querySelectorAll('#lesson [data-x]').forEach(b=>b.onclick=()=>speak(b.dataset.x));wireCont();return}
-  if(s.t==='gq'){const U=C.units[s.u],it=U.items[s.i];const ansWord=it[1][it[2]];const full=it[0].replace('___',ansWord);
+  if(s.t==='gq'){const U=C.units[s.u],it=U.items[s.i];const ansWord=it[1][it[2]];const full=fillG(it[0],ansWord);
     let tip=it[3]||(U.tips&&(U.tips[ansWord]||(/were/i.test(ansWord)&&U.tips.were)||(/was/i.test(ansWord)&&U.tips.was)||U.tips._))||'';
     if(s.which)lessonShell('<p class="qp">איזה משפט נכון?</p>'+optsHTML(s.o,true),'');
-    else lessonShell('<p class="qp">בחרי את התשובה הנכונה</p><div class="sent">'+esc(it[0]).replace('___','<span class="gap"></span>')+'</div>'+optsHTML(s.o,true),'');
+    else lessonShell('<p class="qp">בחרי את התשובה הנכונה</p><div class="sent">'+esc(it[0]).replace(/___( \(([^)]*)\))?/,(m,a,b)=>'<span class="gap"></span>'+(b?' <b class="base">('+b+')</b>':''))+'</div>'+optsHTML(s.o,true),'');
     wireOpts(s.a,ok=>{record(ok,null,s.u);feedback(ok,'<span class="en">'+esc(full)+'</span><br>'+bidi(tip),()=>speak(full))});return}
   if(s.t==='build'){lessonShell('<p class="qp">הקישי על המילים לפי הסדר הנכון</p>'+(s.he?'<p class="mut" style="margin:0 0 6px">'+esc(s.he)+'</p>':'')+'<div class="slot" dir="ltr"></div><div class="toks" dir="ltr">'+s.toks.map((t,k)=>'<button class="tok" data-k="'+k+'">'+esc(t)+'</button>').join('')+'</div><div class="row" style="margin-top:12px"><button class="btn sm" id="clr">ניקוי</button><button class="btn pri sm" id="chk">בדיקה</button></div>','');
     const chosen=[],slot=$('#lesson .slot'),toks=$('#lesson .toks');let done=false;
