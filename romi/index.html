@@ -438,7 +438,7 @@ pool:'<ellipse cx="20" cy="30" rx="16" ry="7" fill="#38bdf8"/><ellipse cx="20" c
 return '<svg viewBox="0 0 40 40" width="56" height="56" aria-hidden="true">'+(m[id]||'')+'</svg>'}
 
 /* ---------- worlds & games ---------- */
-const WORLDS={words:{n:'אי המילים',c:'#10b981',d:'#047857',s:'מילים, זוגות ומשפטים'},gram:{n:'הר הדקדוק',c:'#8b5cf6',d:'#6d28d9',s:'Present, Past, can, have'},read:{n:'יער הסיפורים',c:'#f97316',d:'#c2410c',s:'סיפורים ובניית משפטים'},talk:{n:'טירת השיחה',c:'#0ea5e9',d:'#0369a1',s:'מה עונים? ומילות שאלה'}};
+const WORLDS={words:{n:'אי המילים',c:'#10b981',d:'#047857',s:'מילים, זוגות ומשפטים'},gram:{n:'הר הדקדוק',c:'#8b5cf6',d:'#6d28d9',s:'Present, Past, can, have, better / best'},read:{n:'יער הסיפורים',c:'#f97316',d:'#c2410c',s:'סיפורים ובניית משפטים'},talk:{n:'טירת השיחה',c:'#0ea5e9',d:'#0369a1',s:'מה עונים? ומילות שאלה'}};
 const GAMES={
 listen:{w:'words',n:'שומעים ובוחרים',d:'שומעים מילה ובוחרים את התרגום'},
 pairs:{w:'words',n:'זוגות',d:'מחברים כל מילה לתרגום שלה'},
@@ -447,6 +447,7 @@ ctx:{w:'words',n:'מילה במשפט',d:'מה פירוש המילה המסומ�
 bhc:{w:'gram',n:'Be · Have · Can',d:'am / is / are · have / has · can'},
 now:{w:'gram',n:'כל יום או עכשיו?',d:'Present Simple ו-Present Progressive'},
 past:{w:'gram',n:'מה היה אתמול?',d:'was / were ו-Past Progressive'},
+more:{w:'gram',n:'יותר או הכי?',d:'bigger, the biggest, better, the best'},
 which:{w:'gram',n:'איזה משפט נכון?',d:'מוצאים את המשפט בלי הטעות'},
 story:{w:'read',n:'סיפורים',d:'שומעים, קוראים ומבינים'},
 build:{w:'read',n:'בונים משפט',d:'מסדרים מילים למשפט נכון'},
@@ -485,7 +486,7 @@ function wordSet(g,N){const f=g==='gap'||g==='ctx'?hasStar:null;const waiting=re
 function wq(k,q,n){const w=BY[k];if(!w)return null;if((q==='gap'||q==='ctx')&&!hasStar(w))q='listen';
   if(q==='gap')return Object.assign({t:'wq',k,q,c:1},mc(w,'en',n));
   return Object.assign({t:'wq',k,q,c:1},mc(w,'he',n))}
-function gramPool(g,L){const m={bhc:L<=2?['be','have']:['be','have','can'],now:L<=2?['ps','pp']:['mix','ps','pp'],past:L<=2?['was']:L<=4?['was','pastp']:L<=8?['pastp']:['was','pastp'],which:L<=2?['be','have']:L<=4?['be','have','can']:L<=6?['have','can','ps','pp']:L<=8?['ps','pp','mix','was']:['mix','was','pastp','can']}[g];return m.map(UID)}
+function gramPool(g,L){const m={more:L<=2?['cmp']:L<=4?['cmp','sup']:L<=6?['sup','cmpx']:['cmp','sup','cmpx'],bhc:L<=2?['be','have']:['be','have','can'],now:L<=2?['ps','pp']:['mix','ps','pp'],past:L<=2?['was']:L<=4?['was','pastp']:L<=8?['pastp']:['was','pastp'],which:L<=2?['be','have']:L<=4?['be','have','can']:L<=6?['have','can','ps','pp']:L<=8?['ps','pp','mix','was']:['mix','was','pastp','can','cmpx']}[g];return m.map(UID)}
 function gramStep(u,i,kind){const it=C.units[u].items[i];if(kind==='which'){const sents=it[1].map(o=>it[0].replace('___',o));const o=shuffle(sents.map((t,j)=>({t,j})));return{t:'gq',u,i,which:1,o:o.map(x=>x.t),a:o.findIndex(x=>x.j===it[2]),c:1}}const o=shuffle(it[1].map((t,j)=>({t,j})));return{t:'gq',u,i,o:o.map(x=>x.t),a:o.findIndex(x=>x.j===it[2]),c:1}}
 function buildRound(g,L){const N=isGate(L)?10:8,n=nOptsL(L),st=[];
   if(GAMES[g].w==='words'){
